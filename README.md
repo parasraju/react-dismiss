@@ -1,5 +1,7 @@
 # react-dismiss
 
+[![License: MIT](https://img.shields.io/github/license/parasraju/react-dismiss)](LICENSE)
+
 A tiny React hook for dismissing UI when users interact outside or press Escape.
 
 **[Live Demo on CodeSandbox](https://codesandbox.io/s/xzwc87)**
@@ -223,6 +225,7 @@ When to pick each one: choose `react-dismiss` when dismiss-on-outside-interactio
 - **Live Demo**: [codesandbox.io/s/xzwc87](https://codesandbox.io/s/xzwc87)
 - **npm**: [npmjs.com/package/react-dismiss](https://www.npmjs.com/package/react-dismiss)
 - **GitHub**: [github.com/parasraju/react-dismiss](https://github.com/parasraju/react-dismiss)
+- **License**: [MIT License](LICENSE)
 
 ## 0.4.0
 
