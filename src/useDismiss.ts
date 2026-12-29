@@ -57,19 +57,23 @@ export function useDismiss<T extends HTMLElement>(
         .map((r) => r.current)
         .filter((el): el is T => el !== null);
       if (elements.length === 0) return;
+      // At document level a shadow event's target is the host. Its composed
+      // path still identifies elements inside an open shadow tree.
+      const path = e.composedPath?.() ?? [];
+      const isInside = (el: HTMLElement) => el.contains(target) || path.includes(el);
       // Inside any ref: not a dismissal.
-      if (elements.some((el) => el.contains(target))) return;
+      if (elements.some(isInside)) return;
       // Inside portal content: counts as inside. Null or unmounted refs
       // are absent, so they add no extra "inside" and cannot throw.
       const portalElements = portalRefs
         .map((r) => r.current)
         .filter((el): el is HTMLElement => el !== null);
-      if (portalElements.some((el) => el.contains(target))) return;
+      if (portalElements.some(isInside)) return;
       // Inside an ignored ref: never dismiss.
       const ignored = ignoreRefs
         .map((r) => r.current)
         .filter((el): el is HTMLElement => el !== null);
-      if (ignored.some((el) => el.contains(target))) return;
+      if (ignored.some(isInside)) return;
       onDismissRef.current();
     };
 
