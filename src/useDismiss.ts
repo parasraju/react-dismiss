@@ -18,6 +18,7 @@ export function useDismiss<T extends HTMLElement>(
     portal,
   } = options;
 
+  const syncDocuments = useRef<(() => void) | undefined>(undefined);
   const onDismissRef = useRef(onDismiss);
   useEffect(() => {
     onDismissRef.current = onDismiss;
@@ -50,30 +51,23 @@ export function useDismiss<T extends HTMLElement>(
 
     const handleOutside = (e: Event) => {
       const target = e.target;
-      if (!(target instanceof Node)) return;
-      // Only mounted refs count. With no mounted ref, there is no "inside",
-      // so nothing to dismiss from (same as the old single null-ref behavior).
-      const elements = refs
-        .map((r) => r.current)
-        .filter((el): el is T => el !== null);
-      if (elements.length === 0) return;
-      // At document level a shadow event's target is the host. Its composed
-      // path still identifies elements inside an open shadow tree.
+      const doc = e.currentTarget as Document;
+      if (!(target instanceof (doc.defaultView?.Node ?? Node))) return;
       const path = e.composedPath?.() ?? [];
       const isInside = (el: HTMLElement) => el.contains(target) || path.includes(el);
-      // Inside any ref: not a dismissal.
-      if (elements.some(isInside)) return;
-      // Inside portal content: counts as inside. Null or unmounted refs
-      // are absent, so they add no extra "inside" and cannot throw.
-      const portalElements = portalRefs
-        .map((r) => r.current)
-        .filter((el): el is HTMLElement => el !== null);
-      if (portalElements.some(isInside)) return;
-      // Inside an ignored ref: never dismiss.
-      const ignored = ignoreRefs
-        .map((r) => r.current)
-        .filter((el): el is HTMLElement => el !== null);
-      if (ignored.some(isInside)) return;
+      let mounted = false;
+      for (const { current } of refs) {
+        if (!current) continue;
+        mounted = true;
+        if (isInside(current)) return;
+      }
+      if (!mounted) return;
+      for (const { current } of portalRefs) {
+        if (current && isInside(current)) return;
+      }
+      for (const { current } of ignoreRefs) {
+        if (current && isInside(current)) return;
+      }
       onDismissRef.current();
     };
 
@@ -83,22 +77,40 @@ export function useDismiss<T extends HTMLElement>(
       }
     };
 
-    if (outside) {
-      document.addEventListener(event, handleOutside);
-    }
-    if (escape) {
-      document.addEventListener("keydown", handleKeyDown);
-    }
-
-    return () => {
-      if (outside) {
-        document.removeEventListener(event, handleOutside);
+    const subscribed = new Set<Document>();
+    const unsubscribe = (doc: Document) => {
+      if (outside) doc.removeEventListener(event, handleOutside);
+      if (escape) doc.removeEventListener("keydown", handleKeyDown);
+      subscribed.delete(doc);
+    };
+    syncDocuments.current = () => {
+      // Retain page-level dismissal when content moves into a frame.
+      const documents = new Set([document]);
+      for (const group of [refs, portalRefs, ignoreRefs]) {
+        for (const { current } of group) {
+          if (current) documents.add(current.ownerDocument);
+        }
       }
-      if (escape) {
-        document.removeEventListener("keydown", handleKeyDown);
+      for (const doc of subscribed) {
+        if (!documents.has(doc)) unsubscribe(doc);
+      }
+      for (const doc of documents) {
+        if (subscribed.has(doc)) continue;
+        if (outside) doc.addEventListener(event, handleOutside);
+        if (escape) doc.addEventListener("keydown", handleKeyDown);
+        subscribed.add(doc);
       }
     };
+    return () => {
+      syncDocuments.current = undefined;
+      subscribed.forEach(unsubscribe);
+    };
   }, [ref, ignore, portal, enabled, outside, escape, event]);
+
+  // A stable ref can move between documents on a later commit.
+  useEffect(() => {
+    syncDocuments.current?.();
+  });
 
   useEffect(() => {
     if (!enabled) return;

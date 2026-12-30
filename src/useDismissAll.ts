@@ -8,9 +8,16 @@ export function registerDismiss(dismiss: () => void): () => void {
 }
 
 function dismissAll(): void {
+  let failure: { error: unknown } | undefined;
   for (const dismiss of [...dismissers]) {
-    dismiss();
+    try {
+      dismiss();
+    } catch (error) {
+      // Preserve the first thrown value, including undefined.
+      failure ??= { error };
+    }
   }
+  if (failure) throw failure.error;
 }
 
 export function useDismissAll(): () => void {

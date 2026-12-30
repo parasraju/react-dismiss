@@ -1,6 +1,6 @@
 import { StrictMode, useRef } from "react";
 import { createPortal } from "react-dom";
-import { render, fireEvent } from "@testing-library/react";
+import { render, renderHook, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { useDismiss, useDismissAll } from "../src/index.js";
 
@@ -46,6 +46,29 @@ describe("useDismissAll", () => {
     fireEvent.click(getByRole("button"));
     expect(onMenu).toHaveBeenCalledTimes(2);
     expect(onPicker).toHaveBeenCalledTimes(2);
+  });
+
+  it("finishes dispatch and rethrows the first callback error", () => {
+    const failure = new Error("first failure");
+    const first = vi.fn();
+    const second = vi.fn(() => {
+      throw failure;
+    });
+    const third = vi.fn(() => {
+      throw new Error("later failure");
+    });
+    render(
+      <>
+        <Popover onDismiss={first} testId="first" />
+        <Popover onDismiss={second} testId="second" />
+        <Popover onDismiss={third} testId="third" />
+      </>,
+    );
+    const { result } = renderHook(useDismissAll);
+    expect(result.current).toThrow(failure);
+    for (const callback of [first, second, third]) {
+      expect(callback).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("does nothing when zero instances are mounted", () => {
