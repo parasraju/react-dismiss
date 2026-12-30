@@ -717,3 +717,72 @@ describe("useDismiss", () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 });
+
+it("follows an overlay into an iframe and removes obsolete listeners", () => {
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  const child = frame.contentDocument!;
+  const dismiss = vi.fn();
+  function Overlay({ container }: { container: HTMLElement }) {
+    const ref = useRef<HTMLDivElement>(null);
+    useDismiss(ref, dismiss);
+    return createPortal(<div ref={ref} data-testid="frame-overlay" />, container);
+  }
+  try {
+    const view = render(<Overlay container={document.body} />);
+    view.rerender(<Overlay container={child.body} />);
+    fireEvent.pointerDown(child.querySelector('[data-testid="frame-overlay"]')!);
+    expect(dismiss).toHaveBeenCalledTimes(0);
+    fireEvent.pointerDown(child.body);
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(child.body, { key: "Escape" });
+    expect(dismiss).toHaveBeenCalledTimes(2);
+    fireEvent.pointerDown(document.body);
+    expect(dismiss).toHaveBeenCalledTimes(3);
+
+    view.rerender(<Overlay container={document.body} />);
+    fireEvent.pointerDown(child.body);
+    fireEvent.keyDown(child.body, { key: "Escape" });
+    expect(dismiss).toHaveBeenCalledTimes(3);
+    view.unmount();
+  } finally {
+    frame.remove();
+  }
+});
+
+it("listens to a portal document while respecting primary, portal and ignored refs", () => {
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  const child = frame.contentDocument!;
+  const dismiss = vi.fn();
+  function Overlay() {
+    const primary = useRef<HTMLDivElement>(null);
+    const portal = useRef<HTMLDivElement>(null);
+    const ignore = useRef<HTMLButtonElement>(null);
+    useDismiss(primary, dismiss, { portal, ignore });
+    return (
+      <>
+        <div ref={primary} data-testid="primary" />
+        {createPortal(
+          <>
+            <div ref={portal} data-testid="portal" />
+            <button ref={ignore} data-testid="ignore" />
+          </>,
+          child.body,
+        )}
+      </>
+    );
+  }
+  try {
+    const view = render(<Overlay />);
+    fireEvent.pointerDown(view.getByTestId("primary"));
+    fireEvent.pointerDown(child.querySelector('[data-testid="portal"]')!);
+    fireEvent.pointerDown(child.querySelector('[data-testid="ignore"]')!);
+    expect(dismiss).toHaveBeenCalledTimes(0);
+    fireEvent.pointerDown(child.body);
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    view.unmount();
+    fireEvent.keyDown(child.body, { key: "Escape" });
+    expect(dismiss).toHaveBeenCalledTimes(1);
+  } finally {
+    frame.remove();
+  }
+});
